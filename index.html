@@ -55,15 +55,15 @@ html,body{margin:0;height:100%;background:#120f0d;color:var(--ink);font:16px/1.4
   // ---- Tour data: add new rooms and doors here ----
   // yaw: left/right angle (-180..180), pitch: up/down angle. Use #edit to find values.
   const ROOMS = {
-    FrontRoom:  { name: "Front Room",  img: "img/FrontRoom.jpg",  yaw: 0,
+    FrontRoom:  { name: "Front Room",  img: "FrontRoom.jpg",  yaw: 0,
       doors: [ { to: "Kitchen",    yaw: -89,  pitch: 2 } ] },
-    Kitchen:    { name: "Kitchen",     img: "img/Kitchen.jpg",    yaw: 30,
+    Kitchen:    { name: "Kitchen",     img: "Kitchen.jpg",    yaw: 30,
       doors: [ { to: "FrontRoom",  yaw: 153,  pitch: 4 },
                { to: "LivingRoom", yaw: -102, pitch: -7 } ] },
-    LivingRoom: { name: "Living Room", img: "img/LivingRoom.jpg", yaw: -40,
+    LivingRoom: { name: "Living Room", img: "LivingRoom.jpg", yaw: -40,
       doors: [ { to: "Kitchen",    yaw: 139,  pitch: 17 },
                { to: "Basement",   yaw: -102, pitch: -9 } ] },
-    Basement:   { name: "Basement",    img: "img/Basement.jpg",   yaw: 20,
+    Basement:   { name: "Basement",    img: "Basement.jpg",   yaw: 20,
       doors: [ { to: "LivingRoom", yaw: -165, pitch: -4 } ] }
   };
   const FIRST = "FrontRoom";
@@ -86,10 +86,21 @@ html,body{margin:0;height:100%;background:#120f0d;color:var(--ink);font:16px/1.4
     return Math.min(110, h);
   }
 
+  // Pick the sharpest photo size this phone's graphics can show.
+  // Pannellum handles widths up to 2x the device's max texture size.
+  const TIER = (() => {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl");
+      const max = gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) * 2 : 0;
+      return max >= 12288 ? "hd" : max >= 8192 ? "md" : "sd";
+    } catch (e) { return "sd"; }
+  })();
+  const src = r => `img/${TIER}/${ROOMS[r].img}`;
+
   const scenes = {};
   for (const [id, r] of Object.entries(ROOMS)) {
     scenes[id] = {
-      title: r.name, type: "equirectangular", panorama: r.img,
+      title: r.name, type: "equirectangular", panorama: src(id),
       haov: 360, vaov: VAOV, vOffset: 0, minPitch: -VAOV / 2, maxPitch: VAOV / 2,
       yaw: r.yaw, pitch: 0, hfov: fitHfov(), minHfov: 20, maxHfov: fitHfov(),
       hotSpots: r.doors.map(d => ({
@@ -129,7 +140,16 @@ html,body{margin:0;height:100%;background:#120f0d;color:var(--ink);font:16px/1.4
     viewer.setHfovBounds([Math.min(20, f), f]);
     if (viewer.getHfov() > f) viewer.setHfov(f, false);
   };
-  viewer.on("load", () => { mark(); refit(); });
+  // Quietly download the rooms you can walk to next, so moving is instant.
+  const fetched = new Set();
+  const preloadNext = () => {
+    for (const d of ROOMS[viewer.getScene()].doors) {
+      if (fetched.has(d.to)) continue;
+      fetched.add(d.to);
+      new Image().src = src(d.to);
+    }
+  };
+  viewer.on("load", () => { mark(); refit(); preloadNext(); });
   window.addEventListener("resize", () => setTimeout(refit, 150));
   mark();
 
