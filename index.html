@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>House Tour</title>
+<link rel="stylesheet" href="pannellum.css">
+<style>
+/* VOICE: calm, welcoming, gets out of the way of the rooms
+   IDEA: an open-house walk-through; the photo is the page
+   PICTURE: the full-screen 360 room itself
+   COLOUR and TYPE: warm dark glass chips over the photo, Figtree
+   LAYOUT: room name top-left, room chips along the bottom thumb zone */
+:root{color-scheme:dark;--glass:rgba(24,20,17,.62);--ink:#fbf7f1;--accent:#f2b544}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#120f0d;color:var(--ink);font:16px/1.4 "Figtree",system-ui,-apple-system,sans-serif;overflow:hidden}
+#pano{position:fixed;inset:0;width:100%;height:100%}
+.top{position:fixed;z-index:5;top:calc(env(safe-area-inset-top) + 12px);left:calc(env(safe-area-inset-left) + 12px);right:12px;display:flex;gap:10px;align-items:center;pointer-events:none}
+.title{background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:10px 16px;border-radius:14px;pointer-events:auto}
+.title small{display:block;font-size:13px;opacity:.75}
+.title b{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.rooms{position:fixed;z-index:5;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;overflow-x:auto;padding:0 12px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.rooms::-webkit-scrollbar{display:none}
+.rooms button{flex:none;scroll-snap-align:start;min-height:44px;padding:0 18px;border:1px solid rgba(255,255,255,.18);border-radius:22px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink);font:600 15px/1 inherit;font-family:inherit;cursor:pointer}
+.rooms button[aria-current=true]{background:var(--accent);color:#1d1408;border-color:var(--accent)}
+.rooms button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* door hotspots */
+.door{width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(242,181,68,.92);box-shadow:0 0 0 6px rgba(242,181,68,.3),0 6px 18px rgba(0,0,0,.45);cursor:pointer;display:grid;place-items:center}
+.door::after{content:"";width:18px;height:18px;border-top:4px solid #1d1408;border-right:4px solid #1d1408;transform:translateX(-3px) rotate(45deg)}
+.door span{position:absolute;top:72px;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--glass);color:var(--ink);padding:6px 12px;border-radius:12px;font:600 14px/1 "Figtree",system-ui,sans-serif;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){.door{animation:pulse 2.4s ease-in-out infinite}@keyframes pulse{50%{box-shadow:0 0 0 12px rgba(242,181,68,.12),0 6px 18px rgba(0,0,0,.45)}}}
+.hint{position:fixed;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--glass);padding:12px 18px;border-radius:14px;font-size:15px;pointer-events:none;transition:opacity .6s}
+.hint.gone{opacity:0}
+/* edit mode (open the page with #edit) */
+.edit{position:fixed;z-index:6;top:calc(env(safe-area-inset-top) + 80px);left:12px;right:12px;max-width:420px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:12px 14px;border-radius:14px;font-size:14px;display:none}
+.edit.on{display:block}
+.edit code{display:block;margin:6px 0 8px;font-size:15px;color:var(--accent)}
+.edit button{min-height:40px;padding:0 14px;border-radius:10px;border:0;background:var(--accent);color:#1d1408;font:600 14px inherit;font-family:inherit}
+.pnlm-load-box{background:var(--glass)}
+.pnlm-panorama-info{display:none!important}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="pano"></div>
+<div class="top"><div class="title"><small>House tour</small><b id="roomName">Front Room</b></div></div>
+<div class="edit" id="edit">Edit mode: tap anywhere in the photo to get its position.<code id="coords">—</code><button id="copy" type="button">Copy</button></div>
+<div class="hint" id="hint">Drag to look around · tap the arrows to change rooms · turn your phone sideways for a wider view</div>
+<nav class="rooms" id="rooms" aria-label="Rooms"></nav>
+
+<script src="pannellum.js"></script>
+<script>
+{
+  // ---- Tour data: add new rooms and doors here ----
+  // yaw: left/right angle (-180..180), pitch: up/down angle. Use #edit to find values.
+  const ROOMS = {
+    FrontRoom:  { name: "Front Room",  img: "img/FrontRoom.jpg",  yaw: 0,
+      doors: [ { to: "Kitchen",    yaw: -89,  pitch: 2 } ] },
+    Kitchen:    { name: "Kitchen",     img: "img/Kitchen.jpg",    yaw: 30,
+      doors: [ { to: "FrontRoom",  yaw: 153,  pitch: 4 },
+               { to: "LivingRoom", yaw: -102, pitch: -7 } ] },
+    LivingRoom: { name: "Living Room", img: "img/LivingRoom.jpg", yaw: -40,
+      doors: [ { to: "Kitchen",    yaw: 139,  pitch: 17 },
+               { to: "Basement",   yaw: -102, pitch: -9 } ] },
+    Basement:   { name: "Basement",    img: "img/Basement.jpg",   yaw: 20,
+      doors: [ { to: "LivingRoom", yaw: -165, pitch: -4 } ] }
+  };
+  const FIRST = "FrontRoom";
+  // Phone panoramas: full 360 around, about 60 degrees top to bottom.
+  const VAOV = 60;
+
+  const doorTip = (div, args) => {
+    div.classList.add("door");
+    const s = document.createElement("span");
+    s.textContent = args;
+    div.appendChild(s);
+  };
+
+  // Widest zoom that still fills the screen top to bottom (no black bands).
+  function fitHfov() {
+    const el = document.getElementById("pano");
+    const a = (el.clientHeight || innerHeight) / (el.clientWidth || innerWidth);
+    const v = (VAOV - 1) * Math.PI / 180;
+    const h = 2 * Math.atan(Math.tan(v / 2) / a) * 180 / Math.PI;
+    return Math.min(110, h);
+  }
+
+  const scenes = {};
+  for (const [id, r] of Object.entries(ROOMS)) {
+    scenes[id] = {
+      title: r.name, type: "equirectangular", panorama: r.img,
+      haov: 360, vaov: VAOV, vOffset: 0, minPitch: -VAOV / 2, maxPitch: VAOV / 2,
+      yaw: r.yaw, pitch: 0, hfov: fitHfov(), minHfov: 20, maxHfov: fitHfov(),
+      hotSpots: r.doors.map(d => ({
+        type: "scene", sceneId: d.to, yaw: d.yaw, pitch: d.pitch,
+        cssClass: "door-hs", createTooltipFunc: doorTip,
+        createTooltipArgs: ROOMS[d.to].name
+      }))
+    };
+  }
+
+  const viewer = pannellum.viewer("pano", {
+    default: { firstScene: FIRST, sceneFadeDuration: 900, autoLoad: true,
+               showControls: false, compass: false, mouseZoom: true },
+    scenes
+  });
+
+  window.tour = viewer;
+  const roomsEl = document.getElementById("rooms");
+  const nameEl = document.getElementById("roomName");
+  roomsEl.innerHTML = Object.keys(ROOMS).map(id =>
+    `<button type="button" data-id="${id}">${ROOMS[id].name}</button>`).join("");
+  roomsEl.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (b && b.dataset.id !== viewer.getScene()) viewer.loadScene(b.dataset.id);
+  });
+  const mark = () => {
+    const cur = viewer.getScene();
+    nameEl.textContent = ROOMS[cur].name;
+    for (const b of roomsEl.children) {
+      const on = b.dataset.id === cur;
+      b.setAttribute("aria-current", on);
+      if (on) b.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }
+  };
+  viewer.on("scenechange", mark);
+  const refit = () => {
+    const f = fitHfov();
+    viewer.setHfovBounds([Math.min(20, f), f]);
+    if (viewer.getHfov() > f) viewer.setHfov(f, false);
+  };
+  viewer.on("load", () => { mark(); refit(); });
+  window.addEventListener("resize", () => setTimeout(refit, 150));
+  mark();
+
+  const hint = document.getElementById("hint");
+  const hideHint = () => hint.classList.add("gone");
+  setTimeout(hideHint, 4500);
+  document.getElementById("pano").addEventListener("pointerdown", hideHint, { once: true });
+
+  // Edit mode: open the page with #edit at the end of the link.
+  const edit = document.getElementById("edit");
+  const coords = document.getElementById("coords");
+  const setEdit = () => edit.classList.toggle("on", location.hash === "#edit");
+  setEdit();
+  window.addEventListener("hashchange", setEdit);
+  let last = "";
+  viewer.on("mouseup", ev => {
+    if (!edit.classList.contains("on")) return;
+    const [pitch, yaw] = viewer.mouseEventToCoords(ev);
+    last = `${viewer.getScene()}: yaw: ${Math.round(yaw)}, pitch: ${Math.round(pitch)}`;
+    coords.textContent = last;
+  });
+  document.getElementById("copy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(last); coords.textContent = last + "  ✓ copied"; } catch (e) {}
+  });
+}
+</script>
+</body>
+</html>
