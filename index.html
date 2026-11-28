@@ -44,7 +44,7 @@ html,body{margin:0;height:100%;background:#120f0d;color:var(--ink);font:16px/1.4
 </head>
 <body>
 <div id="pano"></div>
-<div class="top"><div class="title"><small>House tour</small><b id="roomName">Front Room</b></div></div>
+<div class="top"><div class="title"><small>House tour</small><b id="roomName">Front</b></div></div>
 <div class="edit" id="edit">Edit mode: tap anywhere in the photo to get its position.<code id="coords">—</code><button id="copy" type="button">Copy</button></div>
 <div class="hint" id="hint">Drag to look around · tap the arrows to change rooms · turn your phone sideways for a wider view</div>
 <nav class="rooms" id="rooms" aria-label="Rooms"></nav>
@@ -56,18 +56,30 @@ html,body{margin:0;height:100%;background:#120f0d;color:var(--ink);font:16px/1.4
   // yaw: left/right angle (-180..180), pitch: up/down angle. Use #edit to find values.
   // vaov: how many degrees the photo covers top to bottom (height / width * 360).
   const ROOMS = {
+    // Outside (front)
+    Front:      { name: "Front",       img: "Front.jpg",      yaw: 178, vaov: 59.6,
+      doors: [ { to: "Garage",     yaw: 160,  pitch: 2 },
+               { to: "FrontRoom",  yaw: -155, pitch: 7 } ] },
+    Garage:     { name: "Garage",      img: "Garage.jpg",     yaw: -100, vaov: 60.4,
+      doors: [ { to: "Front",      yaw: 45,   pitch: -2 },
+               { to: "LivingRoom", yaw: -97,  pitch: 3 } ] },
     // Downstairs
     FrontRoom:  { name: "Front Room",  img: "FrontRoom.jpg",  yaw: 0,   vaov: 60.4,
-      doors: [ { to: "Kitchen",    yaw: -89,  pitch: 2 } ] },
+      doors: [ { to: "Kitchen",    yaw: -89,  pitch: 2 },
+               { to: "Front",      yaw: 178,  pitch: 0 } ] },
     Kitchen:    { name: "Kitchen",     img: "Kitchen.jpg",    yaw: 30,  vaov: 60.6,
-      doors: [ { to: "FrontRoom",  yaw: 153,  pitch: 4 },
-               { to: "LivingRoom", yaw: -102, pitch: -7 },
-               { to: "Hallway",    yaw: -144, pitch: 6 } ] },
+      doors: [ { to: "FrontRoom",   yaw: 153,  pitch: 4 },
+               { to: "LivingRoom",  yaw: -102, pitch: -7 },
+               { to: "Hallway",     yaw: -144, pitch: 6 },
+               { to: "KitchenDeck", yaw: -17,  pitch: 0 } ] },
     LivingRoom: { name: "Living Room", img: "LivingRoom.jpg", yaw: -40, vaov: 60.2,
-      doors: [ { to: "Kitchen",    yaw: 139,  pitch: 17 },
-               { to: "Basement",   yaw: -102, pitch: -9 } ] },
+      doors: [ { to: "Kitchen",        yaw: 139,  pitch: 17 },
+               { to: "Garage",         yaw: -106, pitch: 4 },
+               { to: "Basement",       yaw: -84,  pitch: -12 },
+               { to: "LivingRoomDeck", yaw: 30,   pitch: -2 } ] },
     Basement:   { name: "Basement",    img: "Basement.jpg",   yaw: 20,  vaov: 61.2,
-      doors: [ { to: "LivingRoom", yaw: -165, pitch: -4 } ] },
+      doors: [ { to: "LivingRoom", yaw: -165, pitch: -4 },
+               { to: "Patio",      yaw: -48,  pitch: -2 } ] },
     // Upstairs
     Hallway:    { name: "Upstairs Hallway", img: "Hallway.jpg", yaw: -60, vaov: 59.8,
       doors: [ { to: "Kitchen",       yaw: -50,  pitch: -6 },
@@ -85,9 +97,23 @@ html,body{margin:0;height:100%;background:#120f0d;color:var(--ink);font:16px/1.4
     UpstairsBedroom: { name: "Upstairs Bedroom", img: "UpstairsBedroom.jpg", yaw: -90, vaov: 56.8,
       doors: [ { to: "HallwayEnd", yaw: 172,  pitch: -3 } ] },
     Office:     { name: "Office",      img: "Office.jpg",     yaw: 105, vaov: 63.1,
-      doors: [ { to: "HallwayEnd", yaw: -165, pitch: -3 } ] }
+      doors: [ { to: "HallwayEnd", yaw: -165, pitch: -3 } ] },
+    // Outside (back)
+    KitchenDeck:    { name: "Kitchen Deck",     img: "KitchenDeck.jpg",    yaw: 90,  vaov: 63.1,
+      doors: [ { to: "Kitchen",        yaw: 10,   pitch: 2 },
+               { to: "LivingRoomDeck", yaw: 48,   pitch: -6 } ] },
+    LivingRoomDeck: { name: "Living Room Deck", img: "LivingRoomDeck.jpg", yaw: 60,  vaov: 58.4,
+      doors: [ { to: "KitchenDeck", yaw: 178,  pitch: -1 },
+               { to: "LivingRoom",  yaw: -100, pitch: -2 },
+               { to: "Patio",       yaw: 122,  pitch: -10 } ] },
+    Patio:      { name: "Patio",       img: "Patio.jpg",      yaw: -100, vaov: 59.0,
+      doors: [ { to: "LivingRoomDeck", yaw: 122, pitch: 2 },
+               { to: "Basement",       yaw: 22,  pitch: 3 },
+               { to: "Backyard",       yaw: 155, pitch: -3 } ] },
+    Backyard:   { name: "Backyard",    img: "Backyard.jpg",   yaw: 60,  vaov: 59.6,
+      doors: [ { to: "Patio",      yaw: 38,   pitch: 0 } ] }
   };
-  const FIRST = "FrontRoom";
+  const FIRST = "Front";
 
   const doorTip = (div, args) => {
     div.classList.add("door");
